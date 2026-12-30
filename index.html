@@ -33,7 +33,7 @@ function index(){
 const opts=(el,list)=>{const e=$(el),v=e.value||localStorage.getItem(el);e.innerHTML=list.map(x=>`<option value="${esc(x[0])}">${esc(x[1])}</option>`).join('');if(list.some(x=>String(x[0])===v))e.value=v};
 function status(){$('#st').textContent=(busy?'جارٍ المزامنة… | ':'')+(navigator.onLine?'متصل':'بدون إنترنت')+' | بانتظار المزامنة: '+S.queue.length+(S.last?' | آخر مزامنة: '+S.last:'')}
 function render(){
- status();if(!S.data)return;$('#login').hidden=true;$('#app').hidden=false;$('#admin').hidden=!S.user.admin;
+ status();if(!S.data)return;$('#login').hidden=!!S.cfg;$('#app').hidden=false;$('#admin').hidden=!S.user.admin;
  const d=S.data;opts('#mat',d.materials);opts('#place',[['','— مكان الاستلام —'],...d.places.map(x=>[x,x])]);opts('#dist',[['','— اسم الموزع —'],...d.distributors.map(x=>[x,x])]);opts('#nSch',d.schools);
  if(!$('#ld').open){$('#lp').value=d.places.join('\n');$('#lds').value=d.distributors.join('\n')}
  $('#conf').innerHTML=S.conf.map(c=>`<div class="bad">⚠ لم يُقبل (${esc(c.id)}): ${esc(c.msg)}</div>`).join('');
@@ -74,7 +74,8 @@ async function add(o){
  o.opId=Date.now().toString(36)+Math.random().toString(36).slice(2,8);S.queue.push(o);
  try{await save('queue')}catch(e){S.queue.pop();alert('فشل الحفظ على الجهاز. لا تسلّم.');return false}
  index();status();return true}
-$('#in').onclick=async()=>{S.cfg={url:$('#url').value.trim(),code:$('#code').value.trim()};if(!await sync()&&!S.data)S.cfg=null};
+$('#in').onclick=async()=>{if(busy)return;const url=$('#url').value.trim(),code=$('#code').value.trim();if(!url||!code)return alert('أدخل الرابط والرمز');
+ const prev=S.cfg;S.cfg={url,code};$('#in').disabled=true;if(await sync())render();else S.cfg=prev;$('#in').disabled=false};
 $('#go').onclick=check;$('#sid').onkeydown=e=>{if(e.key==='Enter')check()};$('#sid').oninput=$('#mat').onchange=()=>$('#res').innerHTML='';
 ['#mat','#place','#dist'].forEach(i=>$(i).addEventListener('change',()=>localStorage.setItem(i,$(i).value)));
 $('#sync').onclick=()=>sync();
@@ -83,7 +84,10 @@ $('#nAdd').onclick=async()=>{const o={type:'student',id:norm($('#nId').value),na
  if(stu.has(o.id))return alert('الهوية مسجلة مسبقًا');
  if(await add(o)){$('#nId').value=$('#nName').value='';alert('أضيف الطالب');sync()}};
 $('#ls').onclick=async()=>{const f=i=>$(i).value.split('\n').map(x=>x.trim()).filter(Boolean);if(await sync({places:f('#lp'),distributors:f('#lds')})){$('#ld').open=false;render();alert('حُفظت القوائم')}else alert('لم تُحفظ. تحقق من الاتصال وحاول مجددًا')};
-addEventListener('online',()=>sync());addEventListener('offline',status);setInterval(()=>{if(document.visibilityState==='visible')sync()},180000);
+const wake=()=>{status();if(document.visibilityState==='visible'&&S.queue.length)sync()};
+addEventListener('online',()=>{status();setTimeout(sync,2000)});addEventListener('offline',status);
+document.addEventListener('visibilitychange',wake);addEventListener('focus',wake);addEventListener('pageshow',wake);
+setInterval(wake,15000);setInterval(()=>{if(document.visibilityState==='visible')sync()},180000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 (async()=>{db=await open();for(const k in S){const v=await get(k);if(v!==undefined)S[k]=v}
  navigator.storage?.persist?.();if(S.data){index();render();sync()}else status()})();
